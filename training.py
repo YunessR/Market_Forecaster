@@ -51,13 +51,17 @@ evaluate_test = False
 # BAYESIAN SEARCH CONFIGURATION
 # ============================================================
 
-search_name = "mlp_bayesian_02"
-search_hours = 10
+search_name = "mlp_bayesian_04"
+search_hours = 124
 startup_trials = 30
 search_max_epochs = 500
 search_patience = 60
 search_scheduler_patience = 20
 search_log_every = 10
+
+# Adaptive epoch budget: base settings apply to reference_batch_size.
+reference_batch_size = 100
+epoch_cap = 10000
 
 # Search space (inclusive endpoints)
 depth_min = 1
@@ -75,8 +79,13 @@ weight_decay_max = 1e-2
 weight_decay_options = [False, True]  # False gives exactly zero
 l1_values = [0.0, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3]
 
-learning_rate_min = 1e-5
-learning_rate_max = 1e-2
+# Ordered, roughly logarithmic candidates; avoid excess precision.
+learning_rates = [
+    0.00001, 0.00002, 0.00003, 0.00005, 0.00007,
+    0.0001, 0.0002, 0.0003, 0.0005, 0.0007,
+    0.001, 0.002, 0.003, 0.005, 0.007,
+    0.01,
+]
 
 batch_sizes = [25, 50, 100, 200, 500, 1000, 7815]
 batch_norm_options = [False, True]
@@ -601,6 +610,8 @@ def run_search(data):
         raise ValueError("search_max_epochs must be positive.")
     if search_hours <= 0:
         raise ValueError("search_hours must be positive.")
+    if reference_batch_size < 1 or epoch_cap < 1:
+        raise ValueError("reference_batch_size and epoch_cap must be positive.")
 
     if evaluate_test:
         print("Test evaluation is disabled during hyperparameter search.")
@@ -641,6 +652,10 @@ def run_search(data):
         "fixed_config": fixed_config,
         "seed": seed,
         "startup_trials": startup_trials,
+        "adaptive_epoch_budget": {
+            "reference_batch_size": reference_batch_size,
+            "epoch_cap": epoch_cap,
+        },
         "data_dir": str(data_dir),
         "input_size": data["input_size"],
         "output_size": data["output_size"],
@@ -651,7 +666,7 @@ def run_search(data):
         "weight_decay": [weight_decay_min, weight_decay_max],
         "weight_decay_options": weight_decay_options,
         "l1_values": l1_values,
-        "learning_rate": [learning_rate_min, learning_rate_max],
+        "learning_rates": learning_rates,
         "batch_sizes": batch_sizes,
         "batch_norm_options": batch_norm_options,
         "activation_options": activation_options,
@@ -688,11 +703,22 @@ def run_search(data):
             "l1_lambda": trial.suggest_categorical("l1_lambda", l1_values),
             "batch_norm": trial.suggest_categorical("batch_norm", batch_norm_options),
             "activation": trial.suggest_categorical("activation", activation_options),
-            "learning_rate": trial.suggest_float(
-                "learning_rate", learning_rate_min, learning_rate_max, log=True
-            ),
+            "learning_rate": learning_rates[
+                trial.suggest_int("learning_rate_index", 0, len(learning_rates) - 1)
+            ],
             "batch_size": trial.suggest_categorical("batch_size", batch_sizes),
         })
+
+        # Scale epochs and both patience settings with batch size.
+        scale = min(
+            config["batch_size"] / reference_batch_size,
+            epoch_cap / search_max_epochs,
+        )
+        config["max_epochs"] = max(1, round(search_max_epochs * scale))
+        config["patience"] = max(1, round(search_patience * scale))
+        config["scheduler_patience"] = max(
+            1, round(search_scheduler_patience * scale)
+        )
 
         if time.monotonic() >= deadline:
             raise optuna.TrialPruned("Search time limit reached before training.")
