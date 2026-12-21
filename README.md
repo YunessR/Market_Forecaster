@@ -99,13 +99,15 @@ The repository contains the code and research notebooks. You will need to genera
 ```bash
 git clone https://github.com/YunessR/Market_Forecaster.git
 cd Market_Forecaster
-python -m pip install numpy pandas scipy matplotlib yfinance pyarrow dill jupyter torch optuna
+python -m pip install -r requirements.txt
 python -m jupyter notebook
 ```
 
+The dependency list is unpinned because the original environment versions are not recorded. For CUDA training, install a PyTorch build compatible with your GPU and driver. Only load `session.pkl` files you created or trust; dill deserialization can execute code.
+
 ### 1. Prepare the data
 
-1. Open [Market_Forecaster.ipynb](Market_Forecaster.ipynb) from the repository root. Review the ticker-specific cells before running it. After dropping `PPCB`, skip the later assignment to `overnight_returns.loc["2025-01-29", "PPCB"]`. It can recreate the removed column and break feature alignment.
+1. Open [Market_Forecaster.ipynb](Market_Forecaster.ipynb) from the repository root. Review the ticker-specific cells before running it. After dropping `PPCB`, run the overnight-return calculation without the later assignment to `overnight_returns.loc["2025-01-29", "PPCB"]`. It can recreate the removed column and break feature alignment.
 2. Run the download, cleaning, and feature cells through `dill.dump_session("session.pkl")`. Rerunning the batch loop downloads the entire history again and overwrites the batch files.
 3. In [Model_Deployment.ipynb](Model_Deployment.ipynb), point `dill.load_session` to the session you created. Confirm every feature's dates and tickers match the targets. Use the final log-return target and the `training_coverage > 0` export to create `data_reduced/`. The earlier 252-observation filter is a separate experiment.
 
