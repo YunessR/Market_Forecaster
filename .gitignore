@@ -1,0 +1,11 @@
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+*.parquet
+/session.pkl
+/data/
+/data_reduced/
+/checkpoints/
+/results/
+*.pth
+/training_reduced.py
